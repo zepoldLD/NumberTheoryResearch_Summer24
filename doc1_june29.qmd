@@ -1,0 +1,503 @@
+---
+title: "doc1_june29"
+format: html
+editor: visual
+---
+
+```{r}
+# libraries
+library(magrittr)
+library(ggplot2)
+library(dplyr)
+# ggplot theme
+theme1202 <- theme(
+    legend.position = "top",
+    axis.line = element_line(linewidth = 0.75),
+    axis.line.x.bottom = element_line(colour = "blue")
+    )
+```
+
+$$ p=4n-1 $$
+
+$$
+(p+1)(\text{mod}4)=0
+$$
+
+$$
+\hbar(-\Delta) = (2M+1)(2n-1)-\frac{n^2+n}{3}-2\left(\sum_{m=1}^{M} \lfloor R_m \rfloor + \lfloor Q_{m-1} \rfloor \right)
+$$
+
+$$
+R_m=\sqrt{mp}
+$$
+
+$$
+Q_{m-1}=\frac{1}{2}+\frac{1}{2}\sqrt{4mp+3p-1}
+$$
+
+```{r}
+#---- finding prime numbers ----
+size_pv = 500 # number of primes wanted
+primes <- numeric(size_pv) # vector to store primes
+q <- 2 # first interger to beging the search
+i <- 0 # a counter for the stopping condition
+
+while (i < size_pv) { # while i < size_pv
+  # initialize vector to store modulus remainder
+  modV <- c()
+  
+  for (j in 1:q) { # for j in [1,q]
+    
+    modV[j] <- q%%j # q(mod j) stored in j-th position of modulus vector
+    
+  }
+  
+  if (!(sum(modV==0) > 2)) { # if q does not have more than two 0 remainders, q is prime
+    i <- i+1 # update counter, the i-th prime has been found
+    primes[i] <- q # store the prime number
+  }
+  
+  q <- q+1 # look at the next consequtive number
+  
+}
+
+#---- filter for primes of the form 4n-1, where n is an interger ----
+deltas <- primes[(primes+1)%%4==0]
+
+
+#---- function for the computable class number formula ----
+hbar <- function(disc) {
+  p <- disc # discriminant p=4n-1
+  n <- (p+1)/4
+  M <- floor(n^2/p) # limit for sum on R and Q terms
+  Rm_ <- c() # initialize vectors to store R and Q terms
+  Qm_ <- c()
+  
+  
+  # finding the Rm and Qm terms
+  if(!(M == 0)){
+    
+    for(i in 1:M){
+      Rm_[i] <- floor(sqrt(i*p))
+      
+      Qm_[i] <- floor(0.5 + 0.5*sqrt(4*(i-1)*p + 3*p - 1))
+    }
+    
+    hbar <- (2*M+1)*(2*n-1) - (n^2+n)/3 - 2*(sum(Rm_) + sum(Qm_))
+    
+  }else{
+    
+    hbar <- (2*M+1)*(2*n-1) - (n^2+n)/3 - 2*M
+  }
+  
+  
+  return(hbar)
+}
+
+# using sapply() to find the class number of all deltas (discriminants). returns a vector of the class numbers.
+deltaHbar <- sapply(deltas, hbar)
+
+# dataframe for the discriminants and class numbers
+df0 <- data.frame(deltas, deltaHbar)
+
+
+# ---- plotted data
+ggplot(df0, aes(deltas, deltaHbar)) + geom_point() + theme1202
+ggplot(df0, aes(deltaHbar)) + geom_histogram(binwidth = 1) + theme1202
+
+# gets the class number with the highest majority count
+as.numeric(names(which.max(table(deltaHbar))))
+# counts how many times that highest majority occurs
+sum(deltaHbar==15)
+
+
+# ---- computable class number formula with R and Q terms retrieved ----
+RmQm <- function(disc){
+
+  p <- disc
+  n <- (p+1)/4
+  M <- floor(n^2/p) # limit for sum on R and Q terms
+  Rm_ <- c()
+  Qm_ <- c()
+
+  # compute and collect the Rm and Qm terms
+  RQm <- matrix(0, nrow = M, ncol = 9)
+
+  if(!(M==0)){
+    
+    for(i in 1:M){
+      
+      # collect the R and Q terms
+      Rm_[i] <- floor(sqrt(i*p))
+      Qm_[i] <- floor(0.5 + 0.5*sqrt(4*(i-1)*p + 3*p - 1))
+      
+      # a dataframe with new variables using the R and Q terms
+      RQm[i,] <- cbind(c(Rm_[i],
+                         Qm_[i],
+                         Rm_[i]-Qm_[i],
+                         Rm_[i]+Qm_[i],
+                         Rm_[i]^2-Qm_[i]^2,
+                         Rm_[i]^2+Qm_[i]^2,
+                         Rm_[i]*Qm_[i],
+                         sum(Rm_),
+                         sum(Qm_)))
+      
+    }
+
+    
+  }
+  
+  
+  colnames(RQm) <- c("Rm", "Qm", "Rm-Qm", "Rm+Qm", "Rm^2-Qm^2", "Rm^2+Qm^2", "Rm*Qm", "sum_Rm_", "sum_Qm_")
+  return(RQm)
+}
+
+# test value p=103
+RmQm(103)
+
+# which(deltas == 103) to find the index of prime p=4n-1 and can be used to search RQlist for the RQ values of that prime.
+
+# a list to store the R and Q terms of each discriminant p=4n-1
+RQlist <- sapply(deltas, RmQm)
+
+# This will apply RmQm to each p=4n-1 that will have a class number equal to the integer in the argument. 
+# sapply(df0$deltas[which(df0$deltaHbar==15)], RmQm)
+
+P1 <- RmQm(max(deltas))
+ggplot(P1, aes(Rm, Qm)) + geom_point(alpha = 1/10) + theme1202
+ggplot(P1, aes(Rm, Rm-Qm)) + geom_point(alpha = 1/10) + geom_line() + theme1202
+ggplot(P1, aes(Rm, Rm+Qm)) + geom_point(alpha = 1/10) + theme1202
+ggplot(P1, aes(Rm, Rm^2-Qm^2)) + geom_point(alpha = 1/10) + geom_line() + theme1202
+ggplot(P1, aes(Rm, Rm^2+Qm^2)) + geom_point(alpha = 1/10) + theme1202
+ggplot(P1, aes(Rm, Rm*Qm)) + geom_point(alpha = 1/10) + theme1202
+ggplot(P1, aes(Rm+Qm, Rm^2-Qm^2)) + geom_point(alpha = 1/10) + theme1202
+
+# July 27th, 2024
+# taking the df0 dataframe ann adding new columns with data from RQlist that pertains to each unique p=4n-1 (delta, discriminate)
+
+df0 <- cbind(df0, 
+             sum_Qm = rep(NA, dim(df0)[1]), 
+             sum_Rm = rep(NA, dim(df0)[1]), 
+             sum_Rm_divP = rep(NA, dim(df0)[1]), 
+             sum_Rm_modP = rep(NA, dim(df0)[1]))
+
+for (i in 1:length(RQlist)) {
+  if(i >= 4){
+    df0$sum_Qm[i] <- RQlist[[i]][[dim(RQlist[[i]])[1],9]]
+    df0$sum_Rm[i] <- RQlist[[i]][[dim(RQlist[[i]])[1],8]]
+    df0$sum_Rm_divP[i] <- RQlist[[i]][[dim(RQlist[[i]])[1],8]] / df0$deltas[i]
+    df0$sum_Rm_modP[i] <- RQlist[[i]][[dim(RQlist[[i]])[1],8]] %% df0$deltas[i]
+  }
+}
+
+```
+
+June 6th
+
+R and Q terms
+
+$$
+{R_m}^2-mp=0 \\
+x^2-mp=0 \\
+(2Q_{m-1}-1)^2-4mp-3p+1=0 \\
+(2x-1)^2-4mp-3p+1=0
+$$
+
+plotting Rm and Qm terms
+
+```{r}
+# Rm for hbar(-103)
+# x <- seq(1,10,1)
+# 
+# y1 <- x^2+1*103
+# y2 <- x^2+2*103
+# y3 <- x^2+3*103
+# 
+# m <- 1
+# p <- 103
+# Qm <- (2*x^2-1)^2-4*m*p-3*p+1
+
+
+```
+
+---- estimation of Rm sum ---- Week 6/10/2024
+
+```{r}
+library(readxl)
+
+
+exact_sum <- read_xlsx("C:/Users/lopez/Documents/csuciCourses/Summer2024/Math497/ExactSums.xlsx")
+
+colnames(exact_sum) <- c("exactSum", "m", "k", "n", "p", "M", "L", "fsM")
+
+exact_sum$exactSum <- as.numeric(exact_sum$exactSum)
+
+# preliminary plots
+ggplot(exact_sum, aes(m, exactSum)) + geom_point(alpha=1/10) + theme1202
+ggplot(exact_sum, aes(k, exactSum)) + geom_point(alpha=1/10) + theme1202
+ggplot(exact_sum, aes(n, exactSum)) + geom_point(alpha=1/10) + theme1202
+ggplot(exact_sum, aes(p, exactSum)) + geom_point(alpha=1/10) + theme1202
+ggplot(exact_sum, aes(M, exactSum)) + geom_point(alpha=1/10) + theme1202
+ggplot(exact_sum, aes(L, exactSum)) + geom_point(alpha=1/10) + theme1202
+ggplot(exact_sum, aes(fsM, exactSum)) + geom_point(alpha=1/10) + theme1202
+# histogram
+ggplot(exact_sum, aes(exactSum)) + geom_histogram(bins = 385)
+
+# ---------------- model building
+# regsubsets
+
+train_1 <- slice_sample(exact_sum, prop = .70, replace = F)
+
+test_1 <- exact_sum %>% setdiff(train_1)
+
+# glm
+xlm <- lm(exactSum ~ ., data = exact_sum)
+
+
+# Best Subset Selection approach
+reg_bss_train <- leaps::regsubsets(exactSum ~., data = train_1, nvmax = 7)
+
+# Summary
+sum_reg_bss_train <- summary(reg_bss_train)
+
+print(sum_reg_bss_train)
+
+# Plotting the selection criteria
+plot(sum_reg_bss_train$cp, xlab = "Number of predictors", ylab = "Mallow's Cp", type = "b", main = "Sum_lm_full")
+points(match(min(sum_reg_bss_train$cp), sum_reg_bss_train$cp), sum_reg_bss_train$cp [match(min(sum_reg_bss_train$cp), sum_reg_bss_train$cp)] , col = "red", cex = 2,pch = 20)
+
+plot(sum_reg_bss_train$bic, xlab = "Number of predictors", ylab = "Bayesian Information Criteria", type = "b", main = "Sum_lm_full")
+points(match(min(sum_reg_bss_train$bic), sum_reg_bss_train$bic), sum_reg_bss_train$bic [match(min(sum_reg_bss_train$bic), sum_reg_bss_train$bic)] , col = "red", cex = 2,pch = 20)
+
+plot(sum_reg_bss_train$adjr2, xlab = "Number of predictors", ylab = "Adjusted R^2", type = "b", main = "Sum_lm_full")
+points(match(max(sum_reg_bss_train$adjr2), sum_reg_bss_train$adjr2), sum_reg_bss_train$adjr2 [match(max(sum_reg_bss_train$adjr2), sum_reg_bss_train$adjr2)] , col = "red", cex = 2,pch = 20)
+
+# Selection Criteria
+# Mallow's Cp, Bayesian Information Criteria, Adjusted R^2
+selection_criteria_full <- cbind(MCp_full = min(sum_reg_bss_train$cp),
+                                 BIC_full = min(sum_reg_bss_train$bic),
+                                 AdjR2_full = max(sum_reg_bss_train$adjr2)
+                                 ) |> print()
+
+# Best model obtained according to selection criteria
+# Mallow's Cp, Bayesian Information Criteria, Adjusted R^2
+coef_subset_full <- list(MCp_full = coef(reg_bss_train, match(min(sum_reg_bss_train$cp), sum_reg_bss_train$cp)),
+                         BIC_full = coef(reg_bss_train, match(min(sum_reg_bss_train$bic), sum_reg_bss_train$bic)),
+                         AdjR2_full = coef(reg_bss_train, match(max(sum_reg_bss_train$adjr2), sum_reg_bss_train$adjr2))
+                         ) |> print()
+
+# model matrix of the test data
+
+test_m <- model.matrix(exactSum ~., data = test_1)
+
+val_err7 <- rep(NA,3)
+
+for(i in 1:3){
+    
+    # Extract the vector of predictors in the best fit model on i predictors
+    coefi = coef(reg_bss_train, id = i)
+    
+    # Make predictions using matrix multiplication of the test matrix and the coefficients vector
+    pred = test_m[,names(coefi)]%*%coefi
+    
+    # Calculate the MSE
+    val_err7[i] = mean((test_1$exactSum-pred)^2)
+}
+
+val_err7
+
+# Plot the errors for each model size
+plot(val_err7, type = 'b')
+points(which.min(val_err7), val_err7[which.min(val_err7)][1], col = "red", cex = 2, pch = 20)
+
+match(min(val_err7), val_err7)
+
+
+bm_res <- coef(reg_bss_train, id = 1)[[1]] + coef(reg_bss_train, id = 1)[[2]]*m
+
+sum(abs(exact_sum$exactSum-bm_res))
+
+# --------------------- approximation formulas
+
+# in-class estimation
+n <- exact_sum$n
+M <- exact_sum$M
+m <- exact_sum$m
+k <- exact_sum$k
+L <- exact_sum$L
+p <- exact_sum$p
+
+noise0 <- floor(0.1*(m%%L))
+
+est0 <- 24*m^2+2*m-(m/3)
+est1 <- 24*m^2+3.5*m-0.25
+est3 <- ((n^2+n)/6) + (M/3)
+
+est1v2 <- 24*m^2+3.5*m-0.25 + noise0
+
+mean((exact_sum$exactSum-est0)^2)
+mean((exact_sum$exactSum-est1)^2)
+mean((exact_sum$exactSum-est3)^2)
+mean((exact_sum$exactSum-est1v2)^2)
+
+#---- 7/20/2024
+
+est4 <- ((144*m^2+25*m)/6) + noise0
+mean((exact_sum$exactSum-est4)^2)
+
+# plotting the errors, are they normally distributed? NO
+err_est4 <- (exact_sum$exactSum-est4)^2
+ggplot(as.data.frame(err_est4), aes(err_est4)) + geom_histogram(bins = 385)
+
+
+
+#---- 7/22/2024
+# the error term noise0 does improve the mse.
+# perhaps optim() can be used to find the right tuning parameter. 
+
+# Can use this with the exact sums to see how the errors are behaving for a given error term
+est4v2 <- (144*m^2+25*m)/6
+
+lambdas <- seq(-19,19.4,by=0.1)
+tuningErr1 <- numeric(length = length(lambdas))
+tuningErr2 <- numeric(length = length(lambdas))
+tuningErr3 <- numeric(length = length(lambdas))
+
+# Dr. Garcia wants to use total absolute error, the following three lines of commented code can be used to find the MSE if needed.
+
+for (i in 1:length(lambdas)) {
+    
+    noise1 <- floor(lambdas[i]*(m%%L))
+    est1 <- ((144*m^2+25*m)/6) + noise1
+      #tuningErr1[i] <- mean((exact_sum$exactSum-est1)^2)
+    tuningErr1[i] <- sum(abs(exact_sum$exactSum-est1))
+    
+    noise2 <- floor(lambdas[i]*(n%%L))
+    est2 <- ((144*m^2+25*m)/6) + noise2
+    #tuningErr2[i] <- mean((exact_sum$exactSum-est2)^2)
+    tuningErr2[i] <- sum(abs(exact_sum$exactSum-est2))
+    
+    noise3 <- floor(lambdas[i]*(k%%L))
+    est3 <- ((144*m^2+25*m)/6) + noise3
+    #tuningErr3[i] <- mean((exact_sum$exactSum-est3)^2)
+    tuningErr3[i] <- sum(abs(exact_sum$exactSum-est3))
+
+}
+
+
+# lowest error is 26491.57 with tuning parameter lambda = 1.8
+cbind(c(min(tuningErr1),lambdas[which(tuningErr1 == min(tuningErr1))]),
+      c(min(tuningErr2),lambdas[which(tuningErr2 == min(tuningErr2))]),
+      c(min(tuningErr3),lambdas[which(tuningErr3 == min(tuningErr3))]))
+
+# error term = floor(lambda*({n,k,m}%%sqrt(M)))
+
+tuningErr4 <- numeric(length = length(lambdas))
+tuningErr5 <- numeric(length = length(lambdas))
+tuningErr6 <- numeric(length = length(lambdas))
+
+for (i in 1:length(lambdas)) {
+    
+    noise4 <- floor(lambdas[i]*(m%%sqrt(M)))
+    est4 <- ((144*m^2+25*m)/6) + noise4
+    #tuningErr4[i] <- mean((exact_sum$exactSum-est4)^2)
+    tuningErr4[i] <- sum(abs(exact_sum$exactSum-est4))
+    
+    noise5 <- floor(lambdas[i]*(n%%sqrt(M)))
+    est5 <- ((144*m^2+25*m)/6) + noise5
+    #tuningErr5[i] <- mean((exact_sum$exactSum-est5)^2)
+    tuningErr5[i] <- sum(abs(exact_sum$exactSum-est5))
+    
+    noise6 <- floor(lambdas[i]*(k%%sqrt(M)))
+    est6 <- ((144*m^2+25*m)/6) + noise6
+    #tuningErr6[i] <- mean((exact_sum$exactSum-est6)^2)
+    tuningErr6[i] <- sum(abs(exact_sum$exactSum-est6))
+}
+
+cbind(c(min(tuningErr4),lambdas[which(tuningErr4 == min(tuningErr4))]),
+      c(min(tuningErr5),lambdas[which(tuningErr5 == min(tuningErr5))]),
+      c(min(tuningErr6),lambdas[which(tuningErr6 == min(tuningErr6))]))
+
+#---- 7/29 Northridge Branch Library
+
+errors <- exact_sum$exactSum-(est4v2 + floor(0.1*(m%%sqrt(M))))
+
+ggplot(as.data.frame(errors), aes(seq(1,385,1),errors)) + geom_point() + theme1202
+
+
+# For each value x(interger) in [-7,7] we can use optim() on the parameters a and b to get a set of random error values to add on to the formula. 
+
+xi <- seq(50,90,1)
+
+fw <- function(ab,x){
+  
+  estf1 <- est4v2 + floor(x*(ab[1]*m+ab[2])%%sqrt(M))
+  
+  return(sum(abs(exact_sum$exactSum-estf1)))
+}
+
+op <- matrix(nrow = length(xi), ncol = 3)
+
+for (i in 1:length(xi)) {
+  op[i,] <- c(optim(c(0,0), fw, x = xi[i])$par[1],
+             optim(c(0,0), fw, x = xi[i])$par[2],
+             optim(c(0,0), fw, x = xi[i])$value)
+}
+
+# error from optimal parameter results
+sum(abs(exact_sum$exactSum-(est4v2 + floor(xi[16]*(op[16,1]*m+op[16,2])%%sqrt(M)))))
+
+# how do the errors behave?
+errorsOp <- exact_sum$exactSum-(est4v2 + floor(xi[16]*(op[16,1]*m+op[16,2])%%sqrt(M)))
+
+ggplot(as.data.frame(errorsOp), aes(seq(1,385,1),errorsOp)) + geom_point() + theme1202
+
+
+#---- 7/30 Sherman Oaks Branch Library
+# the xi vector in the previous entry (7/29) needs to be initiated for the following code to run
+# Adjusting the placement of floor() on the previous error term and running the error tests again to find best parameters.
+
+# function to extract total absolute error
+fw2 <- function(ab,x){
+  
+  estf1 <- est4v2 + (x*floor(ab[1]*m+ab[2])%%floor(sqrt(M)))
+  
+  return(sum(abs(exact_sum$exactSum-estf1)))
+}
+
+op2 <- matrix(nrow = length(xi), ncol = 3)
+
+# applying optim with each interger x in [a,b]
+for(i in 1:length(xi)) {
+  op2[i,] <- c(optim(c(0,0), fw2, x = xi[i])$par[1],
+             optim(c(0,0), fw2, x = xi[i])$par[2],
+             optim(c(0,0), fw2, x = xi[i])$value)
+}
+
+# TAE
+sum(abs(exact_sum$exactSum-(est4v2 + (xi[op2[,3]==min(op2[,3])]*floor(op2[op2[,3]==min(op2[,3]),][1]*m+op2[op2[,3]==min(op2[,3]),][2])%%floor(sqrt(M))))))
+
+
+# how do the errors(truth-(estimate+noise)) behave?
+errorsOp <- exact_sum$exactSum-(est4v2 + (xi[op2[,3]==min(op2[,3])]*floor(op2[op2[,3]==min(op2[,3]),][1]*m+op2[op2[,3]==min(op2[,3]),][2])%%floor(sqrt(M))))
+
+ggplot(as.data.frame(errorsOp), aes(seq(1,385,1),errorsOp)) + geom_point() + theme1202
+
+
+# 7/31 Northridge Branch Library
+# best parameters
+best_param <- cbind("x" = xi[op2[,3]==min(op2[,3])],
+                    "a" = op2[op2[,3]==min(op2[,3]),][1],
+                    "b" = op2[op2[,3]==min(op2[,3]),][2])
+
+# Noise values and their plot
+noise731 <- (best_param[1]*floor(best_param[2]*m+best_param[3])%%floor(sqrt(M)))
+ggplot(as.data.frame(noise731), aes(seq(1,385,1),noise731)) + geom_point() + theme1202
+
+# what did errors look like before adding any error term?
+initialErr <- exact_sum$exactSum-est4v2
+# TAE without noise
+sum(abs(exact_sum$exactSum-est4v2))
+# plot of initial error with no error term added
+ggplot(as.data.frame(initialErr), aes(seq(1,385,1),initialErr)) + geom_point() + theme1202
+```
